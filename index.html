@@ -9,6 +9,7 @@
 <meta name="theme-color" content="#0d111a">
 <title>🎙️ Tivi Của Bà</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%2316a34a'/%3E%3Ccircle cx='64' cy='54' r='22' fill='%23ffffff'/%3E%3Crect x='58' y='74' width='12' height='22' rx='6' fill='%23ffffff'/%3E%3Crect x='42' y='92' width='44' height='10' rx='5' fill='%23facc15'/%3E%3C/svg%3E">
+<link rel="manifest" href='data:application/manifest+json,{"name":"Tivi Của Bà","short_name":"Tivi Của Bà","start_url":".","display":"standalone","background_color":"#0d111a","theme_color":"#0d111a"}'>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js';document.head.appendChild(s);"></script>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -190,6 +191,7 @@ let client = null;
 let recognition = null;
 let listening = false;
 let lastCmdId = "";
+let pendingVoiceText = "";
 
 function connectMqtt() {
   const cid = "ba_web_" + Math.random().toString(16).slice(2, 10);
@@ -199,6 +201,11 @@ function connectMqtt() {
   client.on("connect", () => {
     client.subscribe([TOPIC_REPLY, TOPIC_STATUS]);
     setStatus(true, "Đã kết nối Cloud (4G/Wi-Fi)");
+    if (pendingVoiceText) {
+      const t = pendingVoiceText;
+      pendingVoiceText = "";
+      sendCmd(t);
+    }
   });
   client.on("offline", () => setStatus(false, "Đang kết nối lại..."));
   client.on("message", (topic, payload) => {
@@ -236,45 +243,71 @@ function sendCmd(text) {
   if (client && client.connected) {
     client.publish(TOPIC_CMD, JSON.stringify({ id: lastCmdId, text: text.trim() }));
   } else {
-    document.getElementById("replyText").textContent = "Chưa kết nối được mạng, bà thử lại sau 2 giây nhé!";
+    pendingVoiceText = text.trim();
+    document.getElementById("replyText").textContent = "Đang kết nối tới Tivi, sẽ gửi lệnh ngay...";
   }
 }
 
-function toggleListen() {
+function toggleListen(isAuto) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
-    const manual = prompt("Trình duyệt chưa hỗ trợ mic. Nhập lệnh cho Tivi:");
-    if (manual) sendCmd(manual);
+    if (!isAuto) {
+      const manual = prompt("Trình duyệt chưa hỗ trợ mic. Nhập lệnh cho Tivi:");
+      if (manual) sendCmd(manual);
+    }
     return;
   }
   if (listening && recognition) {
-    recognition.stop();
+    if (!isAuto) recognition.stop();
     return;
   }
-  recognition = new SR();
-  recognition.lang = "vi-VN";
-  recognition.interimResults = false;
-  recognition.maxAlternatives = 1;
-  recognition.onstart = () => {
-    listening = true;
-    document.getElementById("micBtn").classList.add("listening");
-    document.getElementById("micLabel").textContent = "ĐANG NGHE...";
-    document.getElementById("replyText").textContent = "Bà cứ nói đi ạ...";
-  };
-  recognition.onresult = (e) => {
-    const transcript = e.results[0][0].transcript;
-    sendCmd(transcript);
-  };
-  recognition.onerror = () => {
-    document.getElementById("replyText").textContent = "Con chưa nghe rõ, bà bấm lại nút tròn rồi nói nhé!";
-  };
-  recognition.onend = () => {
+  try {
+    recognition = new SR();
+    recognition.lang = "vi-VN";
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    recognition.onstart = () => {
+      listening = true;
+      document.getElementById("micBtn").classList.add("listening");
+      document.getElementById("micLabel").textContent = "ĐANG NGHE...";
+      document.getElementById("replyText").textContent = "Bà cứ nói đi ạ...";
+    };
+    recognition.onresult = (e) => {
+      const transcript = e.results[0][0].transcript;
+      sendCmd(transcript);
+    };
+    recognition.onerror = (ev) => {
+      if (isAuto && ev && (ev.error === "not-allowed" || ev.error === "service-not-allowed")) {
+        document.getElementById("replyText").textContent = "Bà chạm vào nút tròn xanh để bắt đầu nói ạ!";
+      } else {
+        document.getElementById("replyText").textContent = "Con chưa nghe rõ, bà bấm lại nút tròn rồi nói nhé!";
+      }
+    };
+    recognition.onend = () => {
+      listening = false;
+      document.getElementById("micBtn").classList.remove("listening");
+      document.getElementById("micLabel").textContent = "BẤM ĐỂ NÓI";
+    };
+    recognition.start();
+  } catch (e) {
     listening = false;
-    document.getElementById("micBtn").classList.remove("listening");
-    document.getElementById("micLabel").textContent = "BẤM ĐỂ NÓI";
-  };
-  recognition.start();
+    if (!isAuto) {
+      document.getElementById("replyText").textContent = "Bà bấm lại nút tròn xanh để nói nhé!";
+    }
+  }
 }
+
+function autoStartMic() {
+  if (document.getElementById("aiModal").classList.contains("open")) return;
+  if (!listening) {
+    setTimeout(() => { if (!listening) toggleListen(true); }, 300);
+  }
+}
+
+window.addEventListener("load", autoStartMic);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") autoStartMic();
+});
 
 function speakVi(text) {
   try {
