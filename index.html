@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tivi Của Bà">
+<meta name="theme-color" content="#0d111a">
+<title>🎙️ Tivi Của Bà</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%2316a34a'/%3E%3Ccircle cx='64' cy='54' r='22' fill='%23ffffff'/%3E%3Crect x='58' y='74' width='12' height='22' rx='6' fill='%23ffffff'/%3E%3Crect x='42' y='92' width='44' height='10' rx='5' fill='%23facc15'/%3E%3C/svg%3E">
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js';document.head.appendChild(s);"></script>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; padding: 14px 16px 24px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(circle at top, #1b2436 0%, #0b0f17 70%);
+    color: #f8fafc; min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  .wrap { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 14px; }
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 16px; padding: 10px 14px;
+  }
+  .status { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+  .dot { width: 11px; height: 11px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 8px #f59e0b; }
+  .dot.on { background: #22c55e; box-shadow: 0 0 10px #22c55e; }
+  .ai-btn {
+    background: rgba(250,204,21,0.16); color: #fde047; border: 1px solid rgba(250,204,21,0.4);
+    border-radius: 12px; padding: 6px 11px; font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  .mic-area {
+    display: flex; flex-direction: column; align-items: center; padding: 12px 0 4px;
+  }
+  .mic-btn {
+    width: 196px; height: 196px; border-radius: 50%; border: 5px solid #fde047;
+    background: radial-gradient(circle at 30% 30%, #22c55e, #15803d);
+    color: #ffffff; font-size: 20px; font-weight: 800; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    box-shadow: 0 12px 35px rgba(34,197,94,0.38), 0 0 0 10px rgba(250,204,21,0.14);
+    transition: transform 0.15s, background 0.2s;
+  }
+  .mic-btn:active { transform: scale(0.95); }
+  .mic-btn.listening {
+    background: radial-gradient(circle at 30% 30%, #ef4444, #b91c1c);
+    border-color: #ffffff;
+    box-shadow: 0 0 0 16px rgba(239,68,68,0.28), 0 14px 36px rgba(239,68,68,0.5);
+    animation: pulse 1.2s infinite;
+  }
+  .mic-icon { font-size: 58px; line-height: 1; }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 8px rgba(239,68,68,0.35); }
+    70% { box-shadow: 0 0 0 24px rgba(239,68,68,0); }
+    100% { box-shadow: 0 0 0 8px rgba(239,68,68,0); }
+  }
+  .bubble {
+    width: 100%; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 16px; padding: 14px 16px; text-align: center; min-height: 66px;
+    display: flex; flex-direction: column; justify-content: center; gap: 4px;
+  }
+  .heard { font-size: 14px; color: #94a3b8; }
+  .reply { font-size: 18px; font-weight: 700; color: #fef08a; line-height: 1.35; }
+  .resume-btn {
+    width: 100%; border: 2px solid #facc15; border-radius: 18px; padding: 15px 16px;
+    background: linear-gradient(135deg, rgba(250,204,21,0.22), rgba(22,163,74,0.22));
+    color: #ffffff; text-align: left; cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .resume-btn:active { transform: scale(0.98); }
+  .resume-title { font-size: 18px; font-weight: 800; color: #fef08a; }
+  .resume-sub { font-size: 13px; color: #e2e8f0; margin-top: 2px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .qbtn {
+    border: 1px solid rgba(255,255,255,0.16); border-radius: 18px; padding: 16px 12px;
+    font-size: 17px; font-weight: 800; color: #fff; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    box-shadow: 0 6px 16px rgba(0,0,0,0.25);
+  }
+  .qbtn:active { transform: scale(0.96); }
+  .q-vieon { background: linear-gradient(135deg, #16a34a, #15803d); }
+  .q-prime { background: linear-gradient(135deg, #ea580c, #c2410c); }
+  .q-vtv1  { background: linear-gradient(135deg, #dc2626, #991b1b); }
+  .q-yt    { background: linear-gradient(135deg, #334155, #1e293b); }
+  .ctrl-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .cbtn {
+    background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 14px; padding: 12px 6px; color: #f8fafc;
+    font-size: 14px; font-weight: 700; cursor: pointer;
+  }
+  .cbtn:active { transform: scale(0.95); }
+  .c-off { background: rgba(220,38,38,0.24); border-color: rgba(239,68,68,0.5); color: #fecaca; }
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.78); display: none;
+    align-items: center; justify-content: center; padding: 18px; z-index: 99;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    width: 100%; max-width: 400px; background: #151c2c; border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 12px;
+  }
+  .modal h3 { margin: 0; font-size: 18px; color: #fde047; }
+  .modal p { margin: 0; font-size: 13px; color: #cbd5e1; line-height: 1.45; }
+  .modal input, .modal select {
+    width: 100%; padding: 12px; border-radius: 12px; border: 1px solid #475569;
+    background: #0b101b; color: #fff; font-size: 14px;
+  }
+  .modal-actions { display: flex; gap: 10px; margin-top: 4px; }
+  .btn-save {
+    flex: 1; padding: 12px; border-radius: 12px; border: none;
+    background: #22c55e; color: #052e16; font-weight: 800; font-size: 15px; cursor: pointer;
+  }
+  .btn-close {
+    padding: 12px 16px; border-radius: 12px; border: 1px solid #475569;
+    background: transparent; color: #e2e8f0; font-weight: 700; cursor: pointer;
+  }
+  a { color: #60a5fa; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="status">
+      <span id="dot" class="dot"></span>
+      <span id="statusText">Đang kết nối Tivi...</span>
+    </div>
+    <button class="ai-btn" onclick="openAiModal()">⚙️ Cài đặt AI</button>
+  </div>
+
+  <div class="mic-area">
+    <button id="micBtn" class="mic-btn" onclick="toggleListen()">
+      <span class="mic-icon">🎙️</span>
+      <span id="micLabel">BẤM ĐỂ NÓI</span>
+    </button>
+  </div>
+
+  <div class="bubble">
+    <div id="heardText" class="heard">Bà bấm nút tròn xanh rồi nói: "Mở VTV3", "Xem tiếp phim"...</div>
+    <div id="replyText" class="reply">Trợ lý AI sẵn sàng phục vụ bà ạ!</div>
+  </div>
+
+  <button class="resume-btn" onclick="sendCmd('xem tiếp phim đang xem dở')">
+    <div>
+      <div class="resume-title" id="resumeTitle">▶ Xem tiếp chương trình dở</div>
+      <div class="resume-sub" id="resumeSub">Tự động mở đúng phim/kênh bà vừa xem</div>
+    </div>
+    <span style="font-size:24px;">➔</span>
+  </button>
+
+  <div class="grid">
+    <button class="qbtn q-vieon" onclick="sendCmd('mở vieon')"><span style="font-size:26px;">🎬</span>Mở VieON</button>
+    <button class="qbtn q-prime" onclick="sendCmd('mở vtvprime')"><span style="font-size:26px;">📡</span>Mở VTVprime</button>
+    <button class="qbtn q-vtv1"  onclick="sendCmd('mở vtv1')"><span style="font-size:26px;">📺</span>VTV1 Thời sự</button>
+    <button class="qbtn q-yt"    onclick="sendCmd('mở youtube')"><span style="font-size:26px;">🎵</span>YouTube</button>
+  </div>
+
+  <div class="ctrl-row">
+    <button class="cbtn" onclick="sendCmd('nhỏ xuống')">🔉 Nhỏ</button>
+    <button class="cbtn" onclick="sendCmd('to lên')">🔊 To</button>
+    <button class="cbtn" onclick="sendCmd('màn hình chính')">🏠 Home</button>
+    <button class="cbtn c-off" onclick="sendCmd('tắt tivi')">⏻ Tắt TV</button>
+  </div>
+</div>
+
+<!-- AI Agent Setup Modal (for family member to plug in Gemini API Key) -->
+<div id="aiModal" class="modal-bg">
+  <div class="modal">
+    <h3>🤖 Cài đặt Gemini AI cho Tivi</h3>
+    <p>Lấy Gemini API Key (gói miễn phí hoặc trả phí) từ tài khoản Google của bạn tại <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a> rồi dán vào đây để kích hoạt AI Agent trực tiếp trên Tivi:</p>
+    <input id="apiKeyInput" type="password" placeholder="Dán Gemini API Key (AIza...) vào đây">
+    <select id="modelSelect">
+      <option value="gemini-2.5-flash">Gemini 2.5 Flash (Nhanh, thông minh - Khuyên dùng)</option>
+      <option value="gemini-2.5-pro">Gemini 2.5 Pro (Thông minh nhất - Gói trả phí)</option>
+    </select>
+    <div class="modal-actions">
+      <button class="btn-save" onclick="saveAiConfig()">Lưu &amp; Kích hoạt</button>
+      <button class="btn-close" onclick="closeAiModal()">Đóng</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const TOPIC_CMD    = "tvba/tcl/p1208/cmd";
+const TOPIC_REPLY  = "tvba/tcl/p1208/reply";
+const TOPIC_STATUS = "tvba/tcl/p1208/status";
+
+let client = null;
+let recognition = null;
+let listening = false;
+let lastCmdId = "";
+
+function connectMqtt() {
+  const cid = "ba_web_" + Math.random().toString(16).slice(2, 10);
+  client = mqtt.connect("wss://broker.emqx.io:8084/mqtt", {
+    clientId: cid, keepalive: 30, reconnectPeriod: 2500
+  });
+  client.on("connect", () => {
+    client.subscribe([TOPIC_REPLY, TOPIC_STATUS]);
+    setStatus(true, "Đã kết nối Cloud (4G/Wi-Fi)");
+  });
+  client.on("offline", () => setStatus(false, "Đang kết nối lại..."));
+  client.on("message", (topic, payload) => {
+    try {
+      const data = JSON.parse(payload.toString());
+      if (topic === TOPIC_STATUS) {
+        const aiTag = data.aiEnabled ? (" • 🤖 " + (data.aiModel || "Gemini AI")) : " • Trợ lý cục bộ";
+        setStatus(true, "Tivi đang bật" + aiTag);
+        if (data.latestTitle) {
+          document.getElementById("resumeTitle").textContent = "▶ Xem tiếp: " + data.latestTitle;
+          document.getElementById("resumeSub").textContent = "Trên " + (data.latestApp || "Tivi") + " • Bấm để mở ngay";
+        }
+      } else if (topic === TOPIC_REPLY) {
+        if (!lastCmdId || data.id === lastCmdId) {
+          const rep = data.reply || "Dạ, con đã thực hiện rồi ạ!";
+          document.getElementById("replyText").textContent = rep;
+          speakVi(rep);
+        }
+      }
+    } catch (e) {}
+  });
+}
+
+function setStatus(ok, text) {
+  const dot = document.getElementById("dot");
+  dot.className = ok ? "dot on" : "dot";
+  document.getElementById("statusText").textContent = text;
+}
+
+function sendCmd(text) {
+  if (!text || !text.trim()) return;
+  document.getElementById("heardText").textContent = "Bà vừa nói: \"" + text + "\"";
+  document.getElementById("replyText").textContent = "Đang gửi lệnh tới AI trên Tivi...";
+  lastCmdId = "c" + Date.now();
+  if (client && client.connected) {
+    client.publish(TOPIC_CMD, JSON.stringify({ id: lastCmdId, text: text.trim() }));
+  } else {
+    document.getElementById("replyText").textContent = "Chưa kết nối được mạng, bà thử lại sau 2 giây nhé!";
+  }
+}
+
+function toggleListen() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    const manual = prompt("Trình duyệt chưa hỗ trợ mic. Nhập lệnh cho Tivi:");
+    if (manual) sendCmd(manual);
+    return;
+  }
+  if (listening && recognition) {
+    recognition.stop();
+    return;
+  }
+  recognition = new SR();
+  recognition.lang = "vi-VN";
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+  recognition.onstart = () => {
+    listening = true;
+    document.getElementById("micBtn").classList.add("listening");
+    document.getElementById("micLabel").textContent = "ĐANG NGHE...";
+    document.getElementById("replyText").textContent = "Bà cứ nói đi ạ...";
+  };
+  recognition.onresult = (e) => {
+    const transcript = e.results[0][0].transcript;
+    sendCmd(transcript);
+  };
+  recognition.onerror = () => {
+    document.getElementById("replyText").textContent = "Con chưa nghe rõ, bà bấm lại nút tròn rồi nói nhé!";
+  };
+  recognition.onend = () => {
+    listening = false;
+    document.getElementById("micBtn").classList.remove("listening");
+    document.getElementById("micLabel").textContent = "BẤM ĐỂ NÓI";
+  };
+  recognition.start();
+}
+
+function speakVi(text) {
+  try {
+    if (!("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "vi-VN";
+    u.rate = 0.95;
+    window.speechSynthesis.speak(u);
+  } catch (e) {}
+}
+
+function openAiModal() {
+  document.getElementById("aiModal").classList.add("open");
+}
+function closeAiModal() {
+  document.getElementById("aiModal").classList.remove("open");
+}
+function saveAiConfig() {
+  const key = document.getElementById("apiKeyInput").value.trim();
+  const model = document.getElementById("modelSelect").value;
+  lastCmdId = "cfg" + Date.now();
+  if (client && client.connected) {
+    client.publish(TOPIC_CMD, JSON.stringify({ id: lastCmdId, set_gemini_key: key, model: model }));
+    document.getElementById("replyText").textContent = "Đang lưu cấu hình Gemini AI lên Tivi...";
+    closeAiModal();
+  } else {
+    alert("Chưa kết nối MQTT tới Tivi, vui lòng đợi chấm xanh hiện lên rồi bấm Lưu!");
+  }
+}
+
+connectMqtt();
+</script>
+</body>
+</html>
